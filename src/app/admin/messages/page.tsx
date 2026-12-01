@@ -1,0 +1,7 @@
+import { requirePageAdmin } from "@/lib/auth";
+import { desc } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { contactMessages } from "@/lib/schema";
+import { formatDate } from "@/lib/utils";
+import { MessageStatus } from "@/components/message-status";
+export default async function AdminMessages() { await requirePageAdmin(); const rows = await db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)); return <><div className="mb-5"><h2 className="font-display text-xl font-bold">Messages</h2><p className="mt-1 text-xs text-slate-500">Demandes reçues depuis le formulaire de contact.</p></div><div className="space-y-3">{rows.map((m) => <div key={m.id} className="surface p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold">{m.subject}</h3><p className="mt-1 text-xs text-slate-400">{m.name} · {m.email} · {formatDate(m.createdAt)}</p>{m.phone && <p className="mt-1 text-xs text-slate-400">{m.phone}</p>}</div><MessageStatus id={m.id} status={m.status}/></div><p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">{m.message}</p><a href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} className="mt-4 inline-block text-xs font-semibold text-blue-600 hover:underline">Répondre par email →</a></div>)}{!rows.length && <div className="surface p-10 text-center text-sm text-slate-500">Aucun message pour le moment.</div>}</div></>; }

@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796163535291,
+      "tag": "0000_abandoned_leo",
+      "breakpoints": true
+    }
+  ]
+}

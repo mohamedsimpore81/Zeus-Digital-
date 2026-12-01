@@ -1,0 +1,22 @@
+# Démonstration uniquement : le système de fichiers de l'offre Free est éphémère.
+# Les comptes, commandes, messages et fichiers seront perdus au redémarrage.
+# Pour une boutique réelle, configurer une base et un stockage persistants.
+services:
+  - type: web
+    name: zeus-digital-apercu
+    runtime: node
+    plan: free
+    region: frankfurt
+    autoDeployTrigger: 'off'
+    healthCheckPath: /
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run db:setup && npm run build
+    startCommand: npm run db:setup && npm run start -- --hostname 0.0.0.0 --port $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.3"
+      - key: DATABASE_URL
+        value: "file:./zeus.db"
+      - key: STORAGE_DRIVER
+        value: "local"
+      - key: TEMPORARY_DEMO
+        value: "true"

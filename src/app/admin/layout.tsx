@@ -1,0 +1,5 @@
+import { notFound, redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { AdminNav } from "@/components/admin-nav";
+export const metadata = { title: "Administration" };
+export default async function AdminLayout({ children }: { children: React.ReactNode }) { const user = await getCurrentUser(); if (!user) redirect("/connexion?next=%2Fadmin"); if (user.role !== "ADMIN") notFound(); return <div className="container-main py-10 sm:py-14"><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Espace réservé</p><h1 className="section-title mt-2">Administration<span className="text-blue-600">.</span></h1><p className="section-copy">Gérez votre boutique en toute simplicité.</p></div><span className="rounded-full bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">Administrateur · {user.name}</span></div><div className="grid grid-cols-1 gap-6 lg:grid-cols-[215px_1fr]"><AdminNav/><div className="min-w-0">{children}</div></div></div>; }

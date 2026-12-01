@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+# build
+/.next/
+/out/
+/build
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+# local data / secrets
+.env
+.env.*
+!.env.example
+/prisma/*.db
+/prisma/*.db-*
+/private-uploads/
+/public/uploads/
+*.pem
+*.key
+# misc
+/.arena/
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+/zeus.db
+/zeus.db-*
