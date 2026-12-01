@@ -4,6 +4,10 @@ Boutique e-commerce de produits numériques, en français, conçue pour le mobil
 
 > **État important avant la mise en ligne :** les produits et illustrations initiaux sont des **exemples de démonstration**. Les moyens de paiement sont **désactivés** : une commande est enregistrée en attente, sans débit ni livraison. Aucun fichier payant n'est accessible avant la confirmation d'un paiement réel, vérifié côté serveur. Aucun compte administrateur ni mot de passe par défaut n'est créé.
 
+## Aperçu visuel
+
+[Voir la capture de l'accueil sur mobile](docs/apercu-mobile.webp). Cette image est statique ; pour utiliser les fonctions, démarrez le site ou créez l'aperçu Render décrit ci-dessous.
+
 ## Démarrage local
 
 Prérequis : Node.js 20.9 ou supérieur (22 conseillé), npm et Git.
