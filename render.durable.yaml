@@ -1,0 +1,31 @@
+# Hébergement PAYANT avec stockage persistant, pas le Blueprint de démonstration.
+# Vérifiez le prix et les conditions avant de créer le service sur votre compte.
+# Le disque contient la base et les fichiers privés ; il ne remplace pas des sauvegardes externes.
+services:
+  - type: web
+    name: zeus-digital-durable
+    runtime: node
+    plan: 0.5c-512mb
+    region: frankfurt
+    numInstances: 1
+    autoDeployTrigger: 'off'
+    healthCheckPath: /
+    # Le disque n'est pas monté pendant le build : utilisez une base jetable.
+    buildCommand: npm ci --include=dev --no-audit --no-fund && DATABASE_URL=file:/tmp/zeus-build.db npm run db:setup && DATABASE_URL=file:/tmp/zeus-build.db npm run build
+    # La migration et l'éventuelle initialisation s'exécutent après montage du disque.
+    startCommand: npm run db:prepare-persistent && npm run start -- --hostname 0.0.0.0 --port $PORT
+    disk:
+      name: zeus-digital-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.3"
+      - key: PERSISTENT_DATA_DIR
+        value: "/var/data"
+      - key: DATABASE_URL
+        value: "file:/var/data/zeus.db"
+      - key: STORAGE_DRIVER
+        value: "local"
+      - key: PRIVATE_STORAGE_PATH
+        value: "/var/data/private-uploads"
