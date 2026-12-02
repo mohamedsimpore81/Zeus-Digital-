@@ -4,6 +4,7 @@
 .pnp.*
 # build
 /.next/
+/.netlify/
 /out/
 /build
 /coverage

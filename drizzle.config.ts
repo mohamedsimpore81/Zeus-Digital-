@@ -2,7 +2,7 @@ import "dotenv/config";
 import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
-  schema: "./src/lib/schema.ts",
+  schema: "./src/lib/schema.sqlite.ts",
   out: "./drizzle",
   dialect: "turso",
   dbCredentials: {

@@ -5,5 +5,5 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   { rules: { "@next/next/no-img-element": "off", "react/no-unescaped-entities": "off", "react-hooks/set-state-in-effect": "off" } },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", ".netlify/**", "out/**", "build/**", "next-env.d.ts"]),
 ]);

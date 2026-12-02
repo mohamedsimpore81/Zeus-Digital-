@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { categories, products, promotions, reviews, users } from "./schema";
 import type { Category, Product } from "./schema";
@@ -13,7 +13,7 @@ export async function getProducts(options: { category?: string; search?: string;
   if (category) conditions.push(eq(categories.slug, category));
   if (search?.trim()) {
     const q = `%${search.trim().slice(0, 100)}%`;
-    conditions.push(or(like(products.name, q), like(products.shortDescription, q), like(categories.name, q))!);
+    conditions.push(or(sql`lower(${products.name}) like lower(${q})`, sql`lower(${products.shortDescription}) like lower(${q})`, sql`lower(${categories.name}) like lower(${q})`)!);
   }
   if (featured) conditions.push(eq(products.isFeatured, true));
   if (fresh) conditions.push(eq(products.isNew, true));

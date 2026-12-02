@@ -1,0 +1,7 @@
+# Netlify détecte Next.js et installe automatiquement son adaptateur OpenNext.
+# Les secrets doivent être saisis dans le tableau de bord Netlify, jamais ici.
+[build]
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "22.22.3"

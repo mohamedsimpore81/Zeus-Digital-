@@ -6,13 +6,19 @@ import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "../src/lib/db";
+import { closeDb, db } from "../src/lib/db";
 import { auditLogs, categories, contactMessages, downloadAccesses, newsletterSubscribers, orderItems, orders, passwordResetTokens, payments, products, promotions, rateLimits, reviews, sessions, users } from "../src/lib/schema";
 import { createHash } from "node:crypto";
 
 const base = process.env.SMOKE_URL || "http://localhost:3000";
 const parsed = new URL(base);
-if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || !process.env.DATABASE_URL?.startsWith("file:") || (process.env.STORAGE_DRIVER && process.env.STORAGE_DRIVER !== "local") || process.env.NODE_ENV === "production") throw new Error("Ce test doit utiliser uniquement un serveur, une base et un stockage locaux de développement.");
+const databaseUrl = process.env.DATABASE_URL || "";
+let disposablePostgres = false;
+if (process.env.SMOKE_ALLOW_DISPOSABLE_POSTGRES === "true" && /^postgres(?:ql)?:\/\//.test(databaseUrl)) {
+  const dbUrl = new URL(databaseUrl);
+  disposablePostgres = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(dbUrl.hostname) && process.env.DATABASE_SSL === "disable";
+}
+if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || !(databaseUrl.startsWith("file:") || disposablePostgres) || (process.env.STORAGE_DRIVER && process.env.STORAGE_DRIVER !== "local") || process.env.NODE_ENV === "production") throw new Error("Ce test destructif exige une base jetable locale, un serveur et un stockage locaux de développement.");
 const suffix = randomBytes(5).toString("hex");
 const customerEmail = `smoke-${suffix}@example.test`, adminEmail = `admin-${suffix}@example.test`, previewEmail = `preview-${suffix}@example.test`, password = `Test-${randomBytes(15).toString("hex")}`;
 const ip = "127.0.0.99";
@@ -88,7 +94,16 @@ async function main() {
   const pendingDownload = await request(`/api/download/${access.id}`, "GET", undefined, customerCookie); assert.equal(pendingDownload.response.status, 404);
   await db.update(orders).set({ status: "PAID" }).where(eq(orders.id, orderId));
   const unverifiedDownload = await request(`/api/download/${access.id}`, "GET", undefined, customerCookie); assert.equal(unverifiedDownload.response.status, 404);
-  await db.update(orders).set({ status: "PENDING_PAYMENT" }).where(eq(orders.id, orderId));
+  // Uniquement en base jetable locale : exerce les requêtes de téléchargement et
+  // d'avis avec une ligne de paiement de test insérée directement, pas une passerelle.
+  const [localPayment] = await db.insert(payments).values({ orderId, provider: "LOCAL_TEST_ONLY", method: "TEST", amount: 7900, currency: "XOF", status: "SUCCESS" }).returning({ id: payments.id });
+  const verifiedDownload = await request(`/api/download/${access.id}`, "GET", undefined, customerCookie); assert.equal(verifiedDownload.response.status, 200, verifiedDownload.text);
+  const [used] = await db.select().from(downloadAccesses).where(eq(downloadAccesses.id, access.id)); assert.equal(used.downloadsUsed, 1);
+  const verifiedReview = await request("/api/reviews", "POST", { productId: testProductId, rating: 5, comment: "Avis temporaire pour test local." }, customerCookie); assert.equal(verifiedReview.response.status, 200, verifiedReview.text);
+  await db.update(orders).set({ isTest: true }).where(eq(orders.id, orderId));
+  const testDownload = await request(`/api/download/${access.id}`, "GET", undefined, customerCookie); assert.equal(testDownload.response.status, 404);
+  await db.delete(payments).where(eq(payments.id, localPayment.id));
+  await db.update(orders).set({ status: "PENDING_PAYMENT", isTest: false }).where(eq(orders.id, orderId));
   const forgedPayment = await request(`/api/admin/orders/${orderId}`, "PATCH", { status: "PAID" }, login.cookie); assert.equal(forgedPayment.response.status, 400);
   const cancelled = await request(`/api/admin/orders/${orderId}`, "PATCH", { status: "CANCELLED" }, login.cookie); assert.equal(cancelled.response.status, 200, cancelled.text);
   const webhook = await request("/api/payments/unknown/webhook", "POST", {}); assert.equal(webhook.response.status, 503);
@@ -107,4 +122,4 @@ async function clean() {
   await db.delete(rateLimits).where(inArray(rateLimits.key, keys));
   for (const file of cleanup.files) { if (/^(files|media)\/[a-zA-Z0-9/._-]+$/.test(file)) await unlink(path.join(path.resolve(process.env.PRIVATE_STORAGE_PATH || "./private-uploads"), file)).catch(() => {}); }
 }
-main().catch((error) => { console.error("Échec du test :", error); process.exitCode = 1; }).finally(async () => { await clean(); console.log("Données temporaires supprimées."); });
+main().catch((error) => { console.error("Échec du test :", error); process.exitCode = 1; }).finally(async () => { try { await clean(); console.log("Données temporaires supprimées."); } finally { await closeDb(); } });

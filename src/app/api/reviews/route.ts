@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     if (!access) return NextResponse.json({ error: "Seuls les clients ayant acheté ce produit peuvent publier un avis." }, { status: 403 });
     await db.transaction(async (tx) => {
       await tx.insert(reviews).values({ userId: user.id, productId: input.data.productId, rating: input.data.rating, title: input.data.title || null, comment: input.data.comment, isVerifiedPurchase: true }).onConflictDoUpdate({ target: [reviews.productId, reviews.userId], set: { rating: input.data.rating, title: input.data.title || null, comment: input.data.comment, updatedAt: new Date() } });
-      await tx.update(products).set({ ratingAvg: sql`(SELECT COALESCE(AVG(rating), 0) FROM reviews WHERE product_id = ${input.data.productId} AND is_approved = 1)`, ratingCount: sql`(SELECT COUNT(*) FROM reviews WHERE product_id = ${input.data.productId} AND is_approved = 1)` }).where(eq(products.id, input.data.productId));
+      await tx.update(products).set({ ratingAvg: sql`(SELECT COALESCE(AVG(rating), 0) FROM ${reviews} WHERE product_id = ${input.data.productId} AND is_approved = ${sql.param(true, reviews.isApproved)})`, ratingCount: sql`(SELECT COUNT(*) FROM ${reviews} WHERE product_id = ${input.data.productId} AND is_approved = ${sql.param(true, reviews.isApproved)})` }).where(eq(products.id, input.data.productId));
     });
     return NextResponse.json({ ok: true });
   } catch (e) { return serverError(e); }

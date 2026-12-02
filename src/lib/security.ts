@@ -3,29 +3,20 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "./db";
 import { rateLimits } from "./schema";
+import { clientIpFromHeaders } from "./request-ip";
 
-/** Les mutations navigateur doivent provenir du même hôte. Ne jamais accepter un Origin absent ou "null". */
-export function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin || origin === "null") return false;
-  try {
-    const parsed = new URL(origin);
-    if (!["http:", "https:"].includes(parsed.protocol)) return false;
-    const host = (request.headers.get("x-forwarded-host") || request.headers.get("host") || new URL(request.url).host).split(",")[0].trim().toLowerCase();
-    return parsed.host.toLowerCase() === host;
-  } catch { return false; }
-}
+export { sameOrigin } from "./request-origin";
 export function csrfError() { return NextResponse.json({ error: "Requête refusée. Actualisez la page et réessayez." }, { status: 403 }); }
-export function clientIp(request: Request) { return (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown").slice(0, 100); }
+export function clientIp(request: Request) { return clientIpFromHeaders(request.headers); }
 export function digest(value: string) { return createHash("sha256").update(value).digest("hex"); }
 /** Compteur atomique en base ; les limites sont partagées entre instances si la base l'est aussi. */
 export async function rateLimit(key: string, max: number, windowMs: number) {
-  const now = Date.now(), expires = now + windowMs;
-  const [row] = await db.insert(rateLimits).values({ key: digest(key), count: 1, resetAt: new Date(expires) }).onConflictDoUpdate({
+  const now = new Date(), expires = new Date(now.getTime() + windowMs);
+  const [row] = await db.insert(rateLimits).values({ key: digest(key), count: 1, resetAt: expires }).onConflictDoUpdate({
     target: rateLimits.key,
     set: {
-      count: sql`CASE WHEN ${rateLimits.resetAt} <= ${now} THEN 1 ELSE ${rateLimits.count} + 1 END`,
-      resetAt: sql`CASE WHEN ${rateLimits.resetAt} <= ${now} THEN ${expires} ELSE ${rateLimits.resetAt} END`,
+      count: sql`CASE WHEN ${rateLimits.resetAt} <= ${sql.param(now, rateLimits.resetAt)} THEN 1 ELSE ${rateLimits.count} + 1 END`,
+      resetAt: sql`CASE WHEN ${rateLimits.resetAt} <= ${sql.param(now, rateLimits.resetAt)} THEN ${sql.param(expires, rateLimits.resetAt)} ELSE ${rateLimits.resetAt} END`,
       updatedAt: new Date(),
     },
   }).returning({ count: rateLimits.count });

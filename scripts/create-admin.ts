@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import { db } from "../src/lib/db";
+import { closeDb, db } from "../src/lib/db";
 import { users } from "../src/lib/schema";
 
 async function main() {
@@ -17,4 +17,4 @@ async function main() {
   await db.insert(users).values({ name, email, passwordHash, role: "ADMIN" });
   console.log(`Compte administrateur créé pour ${email}. Supprimez ensuite ADMIN_PASSWORD du fichier .env.`);
 }
-main().catch((err) => { console.error(err.message); process.exit(1); });
+main().catch((err) => { console.error(err.message); process.exitCode = 1; }).finally(closeDb);

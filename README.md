@@ -6,7 +6,7 @@ Boutique e-commerce de produits numériques, en français, conçue pour le mobil
 
 ## Aperçu visuel
 
-[Voir la capture de l'accueil sur mobile](docs/apercu-mobile.webp). Cette image est statique ; pour utiliser les fonctions, démarrez le site ou créez l'aperçu Render décrit ci-dessous.
+[Voir la capture de l'accueil sur mobile](docs/apercu-mobile.webp). Cette image est statique ; pour utiliser les fonctions, démarrez le site ou suivez les instructions de déploiement ci-dessous.
 
 ## Démarrage local
 
@@ -38,7 +38,7 @@ L'administrateur est vérifié **sur le serveur, en base, à chaque requête** d
 - Panier persistant dans le navigateur. Les produits, prix, quantités maximales et réductions sont toujours recalculés en base côté serveur avant création d'une commande.
 - Inscription, connexion, déconnexion, profil, changement de mot de passe, historique de commandes, page « Mes achats », avis réservés aux achats vérifiés.
 - Session aléatoire en cookie HttpOnly/SameSite et Secure en production (partitionné pour les aperçus HTTPS intégrés) ; seul le **hachage** du jeton est stocké en base. Mots de passe hachés avec bcrypt. Protection d'origine sur les mutations et limites de tentatives persistantes.
-- Administration : produits, images, fichiers privés (20 Mo maximum), catégories, commandes en attente, clients, codes promo, statistiques (chiffre d'affaires confirmé seulement), messages, abonnés et paramètres.
+- Administration : produits, images, fichiers privés (4 Mo par fichier sur Netlify ; 20 Mo en hébergement local), catégories, commandes en attente, clients, codes promo, statistiques (chiffre d'affaires confirmé seulement), messages, abonnés et paramètres.
 - Formulaire de contact et inscriptions newsletter enregistrés en base. L'envoi de campagnes newsletter n'est pas activé ; il nécessite un service externe.
 - Pages À propos, FAQ, contact et textes juridiques **modèles à personnaliser et faire valider avant toute vente**.
 
@@ -48,9 +48,11 @@ Copiez `.env.example` dans `.env` pour le développement. En production, saisiss
 
 | Variable | Utilité |
 | --- | --- |
-| `DATABASE_URL` | `file:./zeus.db` en local ou URL `libsql://...` d'une base Turso distante. |
-| `DATABASE_AUTH_TOKEN` | Jeton serveur pour la base libSQL distante ; vide en SQLite local. |
-| `NEXT_PUBLIC_SITE_URL` | URL publique HTTPS complète, sans slash final, utilisée pour les liens d'email. Ce n'est pas un secret. |
+| `DATABASE_URL` | `file:./zeus.db` en local, URL `libsql://...` ou URL `postgresql://...` distante. C'est un secret si elle contient un mot de passe. |
+| `DATABASE_AUTH_TOKEN` | Jeton serveur pour une base libSQL distante ; non utilisé avec PostgreSQL. |
+| `DATABASE_CA_CERT` | Facultatif : certificat PEM de l'autorité PostgreSQL si elle n'est pas déjà reconnue. Les connexions distantes vérifient toujours certificat et nom d'hôte. |
+| `DATABASE_SSL` | `disable` uniquement pour un test PostgreSQL local jetable hors production ; ne pas définir sur Netlify. |
+| `NEXT_PUBLIC_SITE_URL` | URL publique HTTPS principale complète, sans slash final, pour les liens d'email et le contrôle d'origine. Ce n'est pas un secret. |
 | `TEMPORARY_DEMO` | `true` pour afficher un avertissement lorsque les données de l'aperçu sont éphémères. Ne suffit pas à sécuriser un environnement de production. |
 | `PERSISTENT_DATA_DIR` | Point de montage absolu du disque pour `npm run db:prepare-persistent`, par exemple `/var/data`. La base et le stockage local doivent se trouver dessous. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Envoi des liens de réinitialisation (optionnel). Sans SMTP, l'interface indique que le service est non configuré. Les jetons sont à usage unique et expirent après 30 minutes. |
@@ -74,6 +76,45 @@ Pour intégrer Orange Money, Moov Money, Wave ou carte bancaire, choisissez un a
 5. Le téléchargement `/api/download/[id]` vérifie la session, le propriétaire, la commande payée, un paiement réussi, la limite et l'expiration. La limite est incrémentée atomiquement. Le fichier est lu depuis le stockage privé, jamais depuis une URL publique.
 
 ## Base de données et déploiement
+
+### Solution gratuite avec données persistantes : Netlify + Supabase
+
+Cette configuration vise une **adresse publique Netlify stable** et une base PostgreSQL + un stockage privé Supabase, séparés du serveur : les données ne dépendent pas du système de fichiers éphémère des fonctions. L'adaptateur Netlify a été construit et son parcours testé localement avec une base et un stockage simulés ; un déploiement réel, l'accès S3 et les limites restent à vérifier sur les comptes choisis. Le dépôt ne crée ni site hébergé, ni URL automatiquement.
+
+Vérifiez les conditions avant confirmation : [Netlify Free](https://www.netlify.com/pricing/) autorise l'usage commercial, avec des crédits limités ; [Supabase Free](https://supabase.com/pricing) comprend notamment 500 Mo de base par projet et 1 Go de stockage. Un projet Supabase Free peu actif peut être [mis en pause](https://supabase.com/docs/guides/platform/free-project-pausing), et une limite atteinte peut interrompre le service. Ce n'est ni une garantie de disponibilité permanente ni une sauvegarde : exportez régulièrement la base **et** les objets du bucket séparément, puis testez la restauration. Ne renseignez pas de vraies données client avant les vérifications de sécurité et de confidentialité.
+
+1. Dans [Supabase](https://supabase.com/dashboard), créez un projet vierge `ZEUS DIGITAL` dans une organisation dont la facturation indique **Free**. Choisissez une région et un mot de passe de base fort, que vous conservez en privé. Ne sélectionnez pas d'option payante. Le forfait s'applique à l'organisation entière ; ne supposez pas qu'un projet dans une organisation Pro sera gratuit.
+2. Dans **SQL Editor**, exécutez une seule fois le contenu de [`supabase/bootstrap.sql`](supabase/bootstrap.sql) sur ce projet vierge. Il crée le schéma, active RLS, retire l'accès aux rôles publics et ajoute le catalogue d'exemple ; aucun administrateur, secret ni paiement n'est créé. Il refuse de s'exécuter si les schémas `zeus` ou `drizzle` existent déjà. Ne l'utilisez pas sur une base existante, et ne réexécutez pas le seed sur une boutique réelle sans vérifier les conséquences : il pourrait réintroduire des exemples supprimés.
+3. Dans **Storage**, créez un bucket nommé `zeus-private` en laissant **Public** désactivé. Dans **Storage > Configuration > S3**, activez le protocole si nécessaire et créez des clés S3. Conservez l'endpoint, la région, l'access key et la secret key : ces clés serveur donnent accès aux objets du projet et contournent les politiques RLS. Ne les envoyez pas dans une conversation ou un dépôt Git.
+4. Dans [Netlify](https://app.netlify.com/start), choisissez le forfait Free, **Add new project > Import an existing project > GitHub**, puis ce dépôt et la branche contenant `netlify.toml` comme **branche de production**. Le build initial sans configuration peut échouer : c'est normal. Sous **Project configuration > Developer settings > Continuous deployment > Branches and deploy contexts**, désactivez les **Deploy Previews** et choisissez **None** pour les **Branch deploys** avant d'ajouter les secrets. Laissez également l'approbation des déploiements non fiables activée ; n'approuvez jamais du code non vérifié. Les variables peuvent autrement être exposées au code d'une PR d'un dépôt public.
+5. Dans **Project configuration > Environment variables**, saisissez les valeurs ci-dessous directement et marquez les variables sensibles comme **Contains secret values** si l'interface le propose. Si le choix des scopes est disponible, incluez **Builds** et **Functions** ; les variables placées dans `netlify.toml` ne sont pas accessibles aux fonctions. Ne mettez aucun secret dans une variable commençant par `NEXT_PUBLIC_`.
+
+| Variable Netlify | Valeur à saisir |
+| --- | --- |
+| `DATABASE_URL` | Dans Supabase, **Connect > Transaction pooler** : copiez l'URL complète, port `6543`, et remplacez le mot de passe par le vôtre. Encodez les caractères réservés du mot de passe dans l'URL. Ne devinez pas l'hôte du pooler. Secret. |
+| `DATABASE_CA_CERT` | Facultatif : si nécessaire, certificat PEM fourni par les paramètres SSL Supabase. Ne désactivez jamais la vérification TLS. |
+| `STORAGE_DRIVER` | `s3` |
+| `S3_ENDPOINT` | Endpoint S3 complet indiqué par Supabase, terminant par `/storage/v1/s3`. |
+| `S3_REGION` | Région S3 affichée par Supabase. |
+| `S3_BUCKET` | `zeus-private` |
+| `S3_ACCESS_KEY_ID` et `S3_SECRET_ACCESS_KEY` | Les deux clés S3 de l'étape 3. Secrets. |
+| `S3_FORCE_PATH_STYLE` | `true` |
+| `NEXT_PUBLIC_SITE_URL` | Adresse HTTPS **principale** fournie par Netlify, sans barre finale ; après ajout d'un domaine, la mettre à jour. |
+
+6. Dans **Deploys > Trigger deploy**, relancez le déploiement. Ouvrez l'adresse principale Netlify, vérifiez le catalogue, créez un compte de test, déconnectez-vous/reconnectez-vous et vérifiez les formulaires, le panier et l'administration. Après configuration d'un administrateur, testez le téléversement et la confidentialité des fichiers. Sur Netlify, images et fichiers sont limités à **4 Mo** chacun. Les URL d'aperçu et alias qui ne correspondent pas à l'adresse principale sont volontairement refusés pour les écritures. Le code utilise l'IP du contexte Netlify ; si ce contexte n'est pas disponible, tous les visiteurs partagent une limite de tentatives : vérifiez son fonctionnement sur le déploiement réel. Chaque modification de variable nécessite un redéploiement.
+7. Configurez SMTP et vérifiez les emails, sauvegardez et remplacez les exemples et textes juridiques, puis faites auditer la sécurité. Les paiements restent désactivés jusqu'à l'intégration et la vérification d'un prestataire réel.
+
+**Premier administrateur sur Netlify :** une option est d'exécuter `npm run admin:create` depuis un ordinateur ou environnement de confiance ayant accès à la même base et aux variables requises, sans mettre le mot de passe dans Git. Autre possibilité : inscrivez **vous-même** un compte sur le site et vérifiez que vous pouvez vous y reconnecter. Dans le SQL Editor du projet Supabase uniquement, remplacez l'adresse de l'exemple ci-dessous par l'adresse exacte de ce compte, puis exécutez :
+
+```sql
+UPDATE zeus.users
+SET role = 'ADMIN', updated_at = now()
+WHERE email = lower(trim('vous@example.com')) AND role = 'CUSTOMER'
+  AND NOT EXISTS (SELECT 1 FROM zeus.users WHERE role = 'ADMIN')
+RETURNING email, role;
+```
+
+Une ligne avec `ADMIN` doit être retournée. Ne promouvez jamais un compte déjà existant que vous n'avez pas personnellement créé : les adresses email ne sont pas encore vérifiées. Reconnectez-vous et ouvrez `/admin`. Cet accès reste sous votre responsabilité ; aucun mot de passe ne doit être envoyé dans une conversation.
 
 ### Aperçu temporaire sur Render
 
@@ -113,20 +154,37 @@ Le disque persistant garde les données lors des redémarrages, mais n'est pas u
 
 **Développement / VPS persistant :** SQLite fonctionne avec `DATABASE_URL=file:./zeus.db`. Sauvegardez régulièrement la base **et** le dossier privé ; sur un conteneur, montez un volume persistant. SQLite local ne convient pas à plusieurs instances indépendantes ni à un système de fichiers éphémère.
 
-**Hébergement serverless / plusieurs instances :** créez une base libSQL distante (par exemple Turso) et configurez `DATABASE_URL` et `DATABASE_AUTH_TOKEN`. Utilisez un bucket S3 compatible **privé** pour les fichiers et images. Exécutez `npm run db:migrate` contre la base distante depuis un environnement disposant des variables, puis éventuellement `npm run db:seed` pour le catalogue de démonstration. Configurez toutes les variables sur Vercel, Render, Railway ou un autre hébergeur compatible Node.js. Les offres gratuites et leurs limites peuvent évoluer ; vérifiez-les avant de choisir.
+**Autres hébergements serverless / plusieurs instances :** une base libSQL distante (par exemple Turso) ou PostgreSQL et un bucket S3 **privé** sont nécessaires. Exécutez les migrations depuis un environnement de confiance disposant des variables de la base ; le seed de démonstration est facultatif. Vérifiez les conditions commerciales de l'hébergeur et ses limites avant de choisir (notamment, Vercel Hobby est réservé à un usage personnel/non commercial).
 
 Commandes utiles :
 
 ```bash
-npm run db:generate  # après modification du schéma Drizzle, crée une migration SQL à versionner
-npm run db:migrate   # applique les migrations versionnées
-npm run db:seed      # ajoute uniquement les exemples manquants
+npm run db:generate     # migration SQLite après modification du schéma correspondant
+npm run db:generate:pg  # migration PostgreSQL après modification du schéma correspondant
+npm run db:migrate      # applique les migrations du dialecte sélectionné par DATABASE_URL
+npm run db:seed         # exemples manquants ; attention avant de l'exécuter sur une boutique réelle
 npm run lint
 npm run typecheck
-npm run test:smoke   # serveur local lancé + base locale ; crée et supprime des données de test
-npm run test:persistent # Linux avec /dev/shm ; teste l'initialisation et le contrôle du volume
+npm run test:smoke      # serveur lancé + base locale jetable ; crée et supprime des données de test
+npm run test:persistent # Linux avec /dev/shm ; contrôle du volume Render
+npm run test:bootstrap  # installation PostgreSQL simulée avec PGlite
+npm run test:postgres-transactions  # concurrence et rollback local
+npm run test:postgres-tls # nécessite openssl ; TLS local avec CA et nom vérifiés
+npm run test:deployment # origine, IP, TLS et limites serverless
+npm run test:s3-config  # requêtes S3 simulées, sans contacter de service distant
+npm run test:netlify-adapter # après le build Netlify hors ligne décrit ci-dessous
 npm run build
 npm run start -- --hostname 0.0.0.0 --port 3000
+```
+
+Le test facultatif de l'adaptateur Netlify nécessite Node 22, `openssl` et un build local hors ligne avec des valeurs fictives ; il ne contacte aucune base ni aucun bucket cloud :
+
+```bash
+NETLIFY_TELEMETRY_DISABLED=1 NETLIFY=true SITE_ID=test-local \
+DATABASE_URL='postgresql://test:test@db.example.test:6543/postgres' \
+NEXT_PUBLIC_SITE_URL='https://example.netlify.app' \
+npx --yes netlify-cli@27.22.0 build --offline
+npm run test:netlify-adapter
 ```
 
 Pour un domaine professionnel, ajoutez votre domaine dans l'hébergeur, configurez les enregistrements DNS demandés et HTTPS, puis définissez `NEXT_PUBLIC_SITE_URL` avec l'URL finale. Pour une gestion depuis Android, le dépôt GitHub, l'éditeur de variables et la console de l'hébergeur sont accessibles depuis le navigateur mobile ; l'interface d'administration est responsive.
@@ -138,16 +196,16 @@ Pour un domaine professionnel, ajoutez votre domaine dans l'hébergeur, configur
 - Configurer SMTP, vérifier les liens sur le domaine HTTPS et tester les réinitialisations ; ajouter un service d'email/newsletter si nécessaire.
 - Intégrer et auditer un prestataire de paiement réel ; tester tous les cas (montants, signatures, doublons, échecs, remboursements, limites) avant activation.
 - Compléter les informations légales, la politique de remboursement et la confidentialité avec un professionnel compétent. Vérifier les obligations locales et internationales.
-- Configurer une base et un stockage persistants, les sauvegardes, la surveillance, HTTPS, les mises à jour et les secrets. Utiliser un proxy de confiance qui remplace les en-têtes `X-Forwarded-Host` et `X-Real-IP` pour les contrôles d'origine et la limitation des tentatives.
+- Configurer une base et un stockage persistants, les sauvegardes, la surveillance, HTTPS, les mises à jour et les secrets. Sur Netlify, vérifier l'origine principale et le contexte d'IP ; sur les autres hôtes, utiliser un proxy de confiance qui remplace les en-têtes `X-Forwarded-Host` et `X-Real-IP`.
 - Faire un audit de sécurité indépendant avant production ; envisager vérification d'email, MFA administrateur, mécanisme de désinscription automatisé et protection anti-abus additionnelle.
 
 ## Architecture
 
 - `src/app` : pages et routes API Next.js App Router.
 - `src/components` : interface et formulaires interactifs.
-- `src/lib/schema.ts`, `db.ts`, `catalog.ts` : schéma Drizzle, base libSQL et catalogue.
-- `src/lib/auth.ts`, `security.ts` : sessions, mots de passe, contrôle d'origine et limites.
+- `src/lib/schema.sqlite.ts`, `schema.pg.ts`, `schema.ts`, `db.ts`, `catalog.ts` : schémas Drizzle SQLite/PostgreSQL, sélection de la base et catalogue.
+- `src/lib/auth.ts`, `security.ts`, `request-ip.ts`, `request-origin.ts` : sessions, mots de passe, contrôle d'origine et limites.
 - `src/lib/payments.ts`, `storage.ts` : point d'intégration des paiements vérifiés et stockage privé.
-- `drizzle/` : migrations SQL versionnées. `scripts/` : migration, données d'exemple et création initiale de l'administrateur.
+- `drizzle/`, `drizzle-pg/` : migrations versionnées ; `supabase/bootstrap.sql` : installation atomique d'une base vierge. `scripts/` : initialisation, données d'exemple et tests.
 
 Le projet ne contient aucune clé secrète ni aucun compte administrateur préconfiguré.

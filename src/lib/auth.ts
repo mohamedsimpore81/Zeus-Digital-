@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { sessions, users } from "./schema";
 import { digest } from "./security";
+import { clientIpFromHeaders } from "./request-ip";
 
 const COOKIE = process.env.NODE_ENV === "production" ? "__Host-zeus_session" : "zeus_session";
 const SESSION_MS = 1000 * 60 * 60 * 24 * 30;
@@ -28,7 +29,8 @@ export async function createSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_MS);
   const h = await headers();
-  await db.insert(sessions).values({ userId, tokenHash: digest(token), expiresAt, userAgent: h.get("user-agent")?.slice(0, 255) || null, ipAddress: (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "").slice(0, 100) || null });
+  const ip = clientIpFromHeaders(h);
+  await db.insert(sessions).values({ userId, tokenHash: digest(token), expiresAt, userAgent: h.get("user-agent")?.slice(0, 255) || null, ipAddress: ip === "unknown" ? null : ip });
   (await cookies()).set(COOKIE, token, { ...sessionCookieOptions(h), expires: expiresAt });
 }
 export const getCurrentUser = cache(async () => {
